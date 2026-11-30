@@ -994,14 +994,8 @@ h1{margin:0;font-size:clamp(2rem,4vw,3.8rem);line-height:.95;letter-spacing:-.06
 .work-shortcuts-panel>h2{margin:0 0 12px;color:#17345f;font-size:1.2rem;line-height:1.3}
 .work-shortcuts-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;align-items:start}
 .work-shortcuts-group{min-width:0;background:#f7f9fc;border:1px solid #e0e7ef;border-radius:10px;padding:10px 12px}
-.work-shortcuts-group h3,.work-shortcuts-group summary{margin:0 0 7px;color:#17345f;font-size:.94rem;font-weight:800;line-height:1.3}
-.work-shortcuts-group summary{display:flex;align-items:center;gap:8px;cursor:pointer;list-style:none;margin:0}
-.work-shortcuts-group summary::-webkit-details-marker{display:none}
-.work-shortcuts-group summary::before{content:"";width:7px;height:7px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(-45deg);margin:0 4px 0 0;flex:none}
-.work-shortcuts-group[open] summary::before{transform:rotate(45deg);margin-top:-4px}
-.work-shortcuts-count{margin-left:auto;color:#64748b;font-size:.78rem;font-weight:600}
+.work-shortcuts-group h3{margin:0 0 7px;color:#17345f;font-size:.94rem;font-weight:800;line-height:1.3}
 .work-shortcuts-pbs{margin-bottom:12px}
-.work-shortcuts-pbs[open] summary{margin-bottom:9px}
 .work-shortcuts-list{list-style:none;padding:0;margin:0;display:grid;gap:5px}
 .work-shortcuts-pbs .work-shortcuts-list{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px 16px}
 .work-shortcuts-list li{min-width:0;line-height:1.35}
