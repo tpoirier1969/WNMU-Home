@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const PORTAL_VERSION = "v1.0.36-r2026-09-29";
+  const PORTAL_VERSION = "v1.0.37-r2026-11-30";
   const OWNER_PAGES_ROOT = "https://tpoirier1969.github.io";
   const PLEDGE_APP_ROOT = `${OWNER_PAGES_ROOT}/WNMU-Fundraising-library-and-data`;
   const PROGRAMMING_APP_ROOT = `${OWNER_PAGES_ROOT}/WNMU-Programming-library`;
@@ -62,10 +62,10 @@
   const apps = [
     { appKey: "programming_library", title: "Programming Library", description: "Program titles, rights, topics, and reference data.", url: `${OWNER_PAGES_ROOT}/WNMU-Programming-library/`, versionUrl: `${PROGRAMMING_APP_ROOT}/version.json`, accent: "#315f8c", tagBg: "#e4eef8", tagText: "#315f8c", tags: [] },
     { appKey: "pledge_library", title: "Pledge Library / Scheduler", description: "Pledge program library, scheduler, and drive tools.", url: `${PLEDGE_APP_ROOT}/`, versionUrl: `${PLEDGE_APP_ROOT}/version.json`, accent: "#376d5c", tagBg: "#e4f1ed", tagText: "#376d5c", tags: [] },
-    { appKey: "monthly_schedules", title: "Monthly Schedules", description: "Monthly imports, channel grids, and schedule review.", url: `${MONTHLY_APP_ROOT}/`, versionUrl: `${MONTHLY_APP_ROOT}/version.json`, fallbackVersion: "v1.4.1", accent: "#62517e", tagBg: "#ece7f4", tagText: "#62517e", tags: [] },
+    { appKey: "monthly_schedules", title: "Monthly Schedules", description: "Monthly imports, channel grids, and schedule review.", url: `${MONTHLY_APP_ROOT}/`, versionUrl: `${MONTHLY_APP_ROOT}/version.json`, fallbackVersion: "v1.5.111", accent: "#62517e", tagBg: "#ece7f4", tagText: "#62517e", tags: [] },
     { appKey: "wnmufm_analytics", title: "FM Audience Analytics", description: "WNMU-FM audience trends, NPR benchmarks, digital listening, website, and on-demand analytics.", url: `${FM_ANALYTICS_ROOT}/`, versionUrl: `${FM_ANALYTICS_ROOT}/src/version.js`, accent: "#177da2", tagBg: "#e0f3fa", tagText: "#176684", tags: [] },
     { appKey: "fresh_coast_viewer", title: "Fresh Coast Film Viewer", description: "Offline-first festival block viewer for WNMU notes, contact info, and broadcast-interest feedback.", url: `${OWNER_PAGES_ROOT}/WNMU-Home/freshcoast/live.html`, versionUrl: `${OWNER_PAGES_ROOT}/WNMU-Home/freshcoast/version.json`, fallbackVersion: "2026.09.29", accent: "#26a5a2", tagBg: "#e0f5f3", tagText: "#0f6671", tags: ["Festival tool"], publicAccess: true },
-    { appKey: "timecode_calculator", title: "Timecode Calculator", description: "Calculator based on timecode and segmenting pledge programs.", url: "timecode-calculator.html", versionUrl: HOME_VERSION_URL, fallbackVersion: PORTAL_VERSION, accent: "#315f8c", tagBg: "#e4eef8", tagText: "#315f8c", tags: [], signedInAccess: true, quickTool: "timecode" }
+    { appKey: "timecode_calculator", title: "Timecode Calculator", description: "Calculator based on timecode and segmenting pledge programs.", url: "timecode-calculator.html", versionUrl: "timecode-version.json", fallbackVersion: "v1.0.31", accent: "#315f8c", tagBg: "#e4eef8", tagText: "#315f8c", tags: [], signedInAccess: true, quickTool: "timecode" }
   ];
 
   const adminUserColumns = [
@@ -198,7 +198,7 @@
   function versionStorageKey(appKey) { return `${MODULE_VERSION_STORAGE_PREFIX}:${appKey}`; }
   function runningVersionStorageKey(appKey) { return `${MODULE_RUNNING_VERSION_PREFIX}:${appKey}`; }
   function versionFromManifest(manifest = {}) {
-    return normalizeText(manifest.version || manifest.appVersion || manifest.APP_VERSION || manifest.currentVersion || manifest.latestVersion || manifest.buildVersion || "");
+    return normalizeText(manifest.currentAppVersion || manifest.publishedVersion || manifest.version || manifest.appVersion || manifest.APP_VERSION || manifest.currentVersion || manifest.latestVersion || manifest.buildVersion || "");
   }
   function versionParts(value) {
     const raw = normalizeText(value).replace(/^v/i, "");
@@ -239,6 +239,9 @@
     return { version: "", source: "" };
   }
   function writeModuleOpenedVersion(app) {
+    // Same-origin modules report their actual loaded build at startup.
+    // Only use the click-based estimate for separate-origin modules.
+    try { if (new URL(app.url, window.location.href).origin === window.location.origin) return; } catch (_) {}
     const status = homeState.moduleVersions.get(app.appKey) || {};
     const version = normalizeText(status.latestVersion || status.openedVersion || "");
     if (!version) return;
@@ -351,6 +354,9 @@
     homeState.versionCheckTimer = window.setInterval(() => void checkVersionUpdates(), VERSION_CHECK_INTERVAL_MS);
     document.addEventListener("visibilitychange", () => {
       if (!document.hidden) void checkVersionUpdates();
+    });
+    window.addEventListener("storage", (event) => {
+      if (event.key?.startsWith(MODULE_RUNNING_VERSION_PREFIX + ":")) void checkModuleVersions();
     });
   }
   function renderRoleTag(role) {
@@ -502,7 +508,7 @@
     if (versionStatus.updateAvailable) {
       const warning = document.createElement("div");
       warning.className = "app-update-warning";
-      warning.textContent = `The current version of this app is newer than the version this browser last opened. Use the Open button here, or refresh any open copy of ${app.title}.`;
+      warning.textContent = `The current version of this app is newer than the version this browser last opened. Open the app or refresh any open copy of ${app.title}.`;
       card.appendChild(warning);
     }
 

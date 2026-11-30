@@ -96,6 +96,7 @@
 
   <script>
     document.addEventListener("DOMContentLoaded", () => {
+      try { localStorage.setItem("wnmuAppRunningVersion:timecode_calculator", JSON.stringify({version:"v1.0.31",openedAt:new Date().toISOString()})); } catch (_) {}
       const fpsInput = document.getElementById("fps");
       const tbody = document.querySelector("#segments tbody");
       const totalCount = document.getElementById("totalCount");
