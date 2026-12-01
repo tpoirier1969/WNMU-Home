@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const PORTAL_VERSION = "v1.0.43-r2026-12-01";
+  const PORTAL_VERSION = "v1.0.44-r2026-12-01";
   const OWNER_PAGES_ROOT = "https://tpoirier1969.github.io";
   const PLEDGE_APP_ROOT = `${OWNER_PAGES_ROOT}/WNMU-Fundraising-library-and-data`;
   const PROGRAMMING_APP_ROOT = `${OWNER_PAGES_ROOT}/WNMU-Programming-library`;
@@ -73,7 +73,8 @@
     { appKey: "pledge_library", label: "Pledge" },
     { appKey: "monthly_schedules", label: "Schedules" },
     { appKey: "monthly_sales", label: "Sales" },
-    { appKey: "wnmufm_analytics", label: "FM Analytics" }
+    { appKey: "wnmufm_analytics", label: "FM Analytics" },
+    { appKey: "urgent_alerts", label: "Urgent Alerts" }
   ];
 
   function escapeHtml(value) {
@@ -612,7 +613,9 @@
     const rows = homeState.adminUsers.map((user) => {
       const display = normalizeText(user.displayName || "");
       const email = normalizeEmail(user.email || "");
-      const roleCells = adminUserColumns.map((col) => `<td>${adminUserRoleTag(user.roles?.[col.appKey] || "")}</td>`).join("");
+      const roleCells = adminUserColumns.map((col) => col.appKey === "urgent_alerts"
+        ? `<td><label><input type="checkbox" data-urgent-alert-email="${escapeHtml(email)}" aria-label="Urgent alerts for ${escapeHtml(display || email)}" ${user.roles?.urgent_alerts ? "checked" : ""}> Enabled</label></td>`
+        : `<td>${adminUserRoleTag(user.roles?.[col.appKey] || "")}</td>`).join("");
       const status = user.hasAuthUser ? "Login exists" : "Roles only";
       const detail = user.hasAuthUser ? (user.emailConfirmed ? "Confirmed" : "Unconfirmed") : "No Supabase Auth login yet";
       return `
@@ -638,6 +641,21 @@
           <tbody>${rows}</tbody>
         </table>
       </div>`;
+    box.querySelectorAll("[data-urgent-alert-email]").forEach(input => input.addEventListener("change", async () => {
+      const enabled = input.checked;
+      input.disabled = true;
+      try {
+        const client = await ensureHomeAuthClient();
+        const {data,error} = await client.functions.invoke("wnmu-admin-user",{body:{action:"setUrgentAlertsPermission",email:input.dataset.urgentAlertEmail,enabled}});
+        if(error || !data?.ok) throw error || new Error("Permission not saved.");
+        const user = homeState.adminUsers.find(u=>normalizeEmail(u.email)===input.dataset.urgentAlertEmail);
+        if(user){user.roles ||= {};if(enabled) user.roles.urgent_alerts="editor";else delete user.roles.urgent_alerts;}
+        await refreshAdminUsersTable();
+      } catch(error) {
+        input.checked = !enabled;
+        window.alert(await friendlyFunctionError(error));
+      } finally {input.disabled=false;}
+    }));
   }
   async function refreshAdminUsersTable() {
     if (!isHomeAdmin()) return;
