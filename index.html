@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>WNMU Home</title>
   <meta name="description" content="Home portal for WNMU programming, pledge, schedules, FM audience analytics, timecode, and production tools.">
-  <link rel="stylesheet" href="styles.css?v=v1.0.44-r2026-12-01">
+  <link rel="stylesheet" href="styles.css?v=v1.0.45-r2026-12-01">
   <link rel="icon" href="favicon.ico" sizes="any">
   <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -66,7 +66,7 @@
         <button type="button" class="login-placeholder-button hidden" id="homeLogoutButton">Log out</button>
         <div class="version-pill" aria-label="Portal version">
           <span>Portal</span>
-          <strong>v1.0.44-r2026-12-01</strong>
+          <strong>v1.0.45-r2026-12-01</strong>
         </div>
       </div>
     </header>
@@ -183,7 +183,8 @@
         <div class="admin-users-table-box" id="homeAdminUsersTable"></div>
       </section>
 
-      <form class="admin-user-form" id="homeAdminUserForm">
+      <form class="admin-user-form" id="homeAdminUserForm" novalidate>
+        <label class="admin-user-mode"><span>Action</span><select id="homeAdminAction"><option value="createUser">Create new account</option><option value="resetUserPassword">Reset existing password</option></select></label>
         <div class="admin-user-grid">
           <label>
             <span>Email or internal login</span>
@@ -195,14 +196,14 @@
           </label>
           <label>
             <span>Temporary password</span>
-            <input type="text" id="homeAdminTempPassword" autocomplete="off" spellcheck="false" required minlength="8">
+            <input type="text" id="homeAdminTempPassword" autocomplete="new-password" spellcheck="false" required minlength="8">
           </label>
           <div class="admin-password-buttons">
             <button type="button" class="button secondary" id="homeGenerateTempPasswordButton">Generate</button>
-            <button type="button" class="button secondary" id="homeCopyTempPasswordButton">Copy password</button>
+            <button type="button" class="button secondary" id="homeCopyTempPasswordButton" disabled>Copy verified password</button>
           </div>
         </div>
-        <label class="admin-user-check">
+        <label class="admin-user-check" id="homeAdminUpdateRolesLabel">
           <input type="checkbox" id="homeAdminUpdateRoles">
           <span>Also update module permissions now</span>
         </label>
@@ -263,11 +264,11 @@
           </label>
         </div>
         <div class="admin-user-actions">
-          <button type="submit" class="button">Create / reset login</button>
-          <span class="admin-user-hint">Copy the temporary password before you close this panel.</span>
+          <button type="submit" class="button" id="homeAdminSubmit">Create account</button>
+          <span class="admin-user-hint">Create or reset successfully before copying the password.</span>
         </div>
+        <div class="admin-user-message" id="homeAdminUserMessage" role="status" aria-live="polite"></div>
       </form>
-      <div class="admin-user-message" id="homeAdminUserMessage"></div>
     </section>
 
     <section class="work-shortcuts-panel" aria-labelledby="workShortcutsTitle">
@@ -347,6 +348,6 @@
     <section class="schedule-panel hidden" id="homeScheduleSummary" aria-live="polite" aria-label="WNMU 13.1 schedule summary"></section>
   </main>
 
-  <script src="app.js?v=v1.0.44-r2026-12-01"></script>
+  <script src="app.js?v=v1.0.45-r2026-12-01"></script>
 </body>
 </html>

@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const PORTAL_VERSION = "v1.0.44-r2026-12-01";
+  const PORTAL_VERSION = "v1.0.45-r2026-12-01";
   const OWNER_PAGES_ROOT = "https://tpoirier1969.github.io";
   const PLEDGE_APP_ROOT = `${OWNER_PAGES_ROOT}/WNMU-Fundraising-library-and-data`;
   const PROGRAMMING_APP_ROOT = `${OWNER_PAGES_ROOT}/WNMU-Programming-library`;
@@ -43,6 +43,8 @@
     authError: "",
     authMessage: "",
     adminUserPanelOpen: false,
+    adminUserBusy: false,
+    adminUserReceipt: null,
     adminUserMessage: "",
     adminUserError: "",
     rolesError: "",
@@ -576,9 +578,37 @@
     });
     renderAdminUserPanel();
   }
+  function adminUserAction() {
+    return document.getElementById("homeAdminAction")?.value === "resetUserPassword" ? "resetUserPassword" : "createUser";
+  }
+  function clearAdminUserReceipt(clearPassword = false) {
+    homeState.adminUserReceipt = null;
+    if (clearPassword) {
+      const field = document.getElementById("homeAdminTempPassword");
+      if (field) field.value = "";
+    }
+  }
   function setRoleFieldsVisible() {
-    const checked = Boolean(document.getElementById("homeAdminUpdateRoles")?.checked);
-    document.getElementById("homeAdminRoleFields")?.classList.toggle("hidden", !checked);
+    const creating = adminUserAction() === "createUser";
+    const checkbox = document.getElementById("homeAdminUpdateRoles");
+    document.getElementById("homeAdminUpdateRolesLabel")?.classList.toggle("hidden", creating);
+    document.getElementById("homeAdminRoleFields")?.classList.toggle("hidden", !creating && !checkbox?.checked);
+    const form = document.getElementById("homeAdminUserForm");
+    form?.querySelectorAll("input, select, button").forEach(el => { el.disabled = homeState.adminUserBusy; });
+    const submit = document.getElementById("homeAdminSubmit");
+    if (submit) submit.textContent = homeState.adminUserBusy ? "Verifying…" : creating ? "Create account" : "Reset password";
+    const copy = document.getElementById("homeCopyTempPasswordButton");
+    const receipt = homeState.adminUserReceipt;
+    if (copy) copy.disabled = homeState.adminUserBusy || !receipt
+      || receipt.email !== normalizeLoginIdentifier(document.getElementById("homeAdminUserEmail")?.value || "")
+      || receipt.password !== String(document.getElementById("homeAdminTempPassword")?.value || "");
+    const close = document.getElementById("homeAdminUserCloseButton");
+    if (close) close.disabled = homeState.adminUserBusy;
+  }
+  function formatAdminUserDate(value, empty = "—") {
+    if (!value) return empty;
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? empty : date.toLocaleDateString("en-US", {month: "short", day: "numeric", year: "numeric"});
   }
   function adminUserRoleTag(role) {
     const normalized = normalizeRole(role);
@@ -588,7 +618,7 @@
     const box = document.getElementById("homeAdminUsersTable");
     const refreshButton = document.getElementById("homeRefreshAdminUsersButton");
     if (!box) return;
-    if (refreshButton) refreshButton.disabled = homeState.adminUsersLoading;
+    if (refreshButton) refreshButton.disabled = homeState.adminUsersLoading || homeState.adminUserBusy;
     if (!isHomeAdmin()) {
       box.innerHTML = "";
       return;
@@ -625,6 +655,8 @@
             <span class="admin-users-email">${escapeHtml(email)}</span>
           </th>
           <td><span class="admin-users-status">${escapeHtml(status)}</span><span class="admin-users-status-detail">${escapeHtml(detail)}</span></td>
+          <td class="admin-user-date">${escapeHtml(formatAdminUserDate(user.createdAt))}</td>
+          <td class="admin-user-date">${escapeHtml(formatAdminUserDate(user.lastSignInAt, user.hasAuthUser ? "Never" : "—"))}</td>
           ${roleCells}
         </tr>`;
     }).join("");
@@ -635,6 +667,8 @@
             <tr>
               <th scope="col">User</th>
               <th scope="col">Login</th>
+              <th scope="col">Created</th>
+              <th scope="col">Last signed in</th>
               ${headerCells}
             </tr>
           </thead>
@@ -668,7 +702,8 @@
         body: { action: "listUsersAndRoles" }
       });
       if (error) throw error;
-      homeState.adminUsers = Array.isArray(data?.users) ? data.users : [];
+      if (!data?.ok || !Array.isArray(data.users)) throw new Error("User list could not be verified.");
+      homeState.adminUsers = data.users;
       homeState.adminUsersLoaded = true;
       homeState.adminUsersError = "";
     } catch (error) {
@@ -686,7 +721,10 @@
     if (!panel) return;
     const show = isHomeAdmin() && homeState.adminUserPanelOpen;
     panel.classList.toggle("hidden", !show);
-    if (!isHomeAdmin()) homeState.adminUserPanelOpen = false;
+    if (!isHomeAdmin()) {
+      homeState.adminUserPanelOpen = false;
+      clearAdminUserReceipt(true);
+    }
     if (message) {
       message.textContent = homeState.adminUserError || homeState.adminUserMessage || "";
       message.classList.toggle("warn", Boolean(homeState.adminUserError));
@@ -884,6 +922,7 @@
       homeState.rolesError = "";
       homeState.displayName = "";
       homeState.adminUserPanelOpen = false;
+      clearAdminUserReceipt(true);
       homeState.adminUserMessage = "";
       homeState.adminUserError = "";
       homeState.adminUsersLoading = false;
@@ -1039,6 +1078,7 @@
     });
     if (adminUserCloseButton) adminUserCloseButton.addEventListener("click", () => {
       homeState.adminUserPanelOpen = false;
+      clearAdminUserReceipt(true);
       homeState.adminUserError = "";
       homeState.adminUserMessage = "";
       renderAdminUserPanel();
@@ -1053,14 +1093,16 @@
         field.select?.();
       }
       homeState.adminUserError = "";
-      homeState.adminUserMessage = "Generated a temporary password. Copy it before sending the form or closing this panel.";
+      clearAdminUserReceipt();
+      homeState.adminUserMessage = "Temporary password generated. Submit the account action before copying it.";
       renderAdminUserPanel();
     });
     if (copyTempPasswordButton) copyTempPasswordButton.addEventListener("click", async () => {
       const field = document.getElementById("homeAdminTempPassword");
       const value = String(field?.value || "");
-      if (!value) {
-        homeState.adminUserError = "Generate or enter a temporary password before copying.";
+      const receipt = homeState.adminUserReceipt;
+      if (homeState.adminUserBusy || !value || !receipt || value !== receipt.password || receipt.email !== normalizeLoginIdentifier(document.getElementById("homeAdminUserEmail")?.value || "")) {
+        homeState.adminUserError = "Create or reset this login successfully before copying the password.";
         homeState.adminUserMessage = "";
         renderAdminUserPanel();
         return;
@@ -1076,59 +1118,86 @@
       }
       renderAdminUserPanel();
     });
-    if (updateRolesCheckbox) updateRolesCheckbox.addEventListener("change", () => {
-      setRoleFieldsVisible();
-    });
-    if (adminUserForm) adminUserForm.addEventListener("submit", async (event) => {
-      event.preventDefault();
-      if (!isHomeAdmin()) {
-        homeState.adminUserError = "Only Home admins can manage users.";
-        homeState.adminUserMessage = "";
-        renderAdminUserPanel();
-        return;
-      }
-      const loginId = normalizeLoginIdentifier(document.getElementById("homeAdminUserEmail")?.value || "");
-      const displayName = normalizeText(document.getElementById("homeAdminDisplayName")?.value || "");
-      const temporaryPassword = String(document.getElementById("homeAdminTempPassword")?.value || "");
-      const updateRoles = Boolean(document.getElementById("homeAdminUpdateRoles")?.checked);
-      if (!loginId || !loginId.includes("@")) {
-        homeState.adminUserError = "Enter an NMU email address or an internal username such as student.";
-        homeState.adminUserMessage = "";
-        renderAdminUserPanel();
-        return;
-      }
-      if (temporaryPassword.length < 8) {
-        homeState.adminUserError = "Use at least 8 characters for the temporary password.";
-        homeState.adminUserMessage = "";
-        renderAdminUserPanel();
-        return;
-      }
-      homeState.adminUserMessage = "Creating or resetting the Supabase user…";
+    const adminActionSelect = document.getElementById("homeAdminAction");
+    if (adminActionSelect) adminActionSelect.addEventListener("change", () => {
+      if (updateRolesCheckbox) updateRolesCheckbox.checked = false;
+      clearAdminUserReceipt();
       homeState.adminUserError = "";
+      homeState.adminUserMessage = "";
       renderAdminUserPanel();
-      try {
-        const client = await ensureHomeAuthClient();
-        const { data, error } = await client.functions.invoke("wnmu-admin-user", {
-          body: {
-            action: "createOrResetUser",
-            email: loginId,
-            displayName,
-            temporaryPassword,
-            updateRoles,
-            roles: updateRoles ? adminRolePayload() : {}
-          }
-        });
-        if (error) throw error;
-        homeState.adminUserMessage = `${data?.email || loginId} is ready. Give them the temporary password directly.${data?.rolesUpdated ? " Module permissions were updated." : " Existing module permissions were left unchanged."}`;
-        homeState.adminUserError = "";
-        renderAdminUserPanel();
-        void refreshAdminUsersTable();
-      } catch (error) {
-        homeState.adminUserError = await friendlyFunctionError(error);
-        homeState.adminUserMessage = "";
-        renderAdminUserPanel();
-      }
     });
+    if (adminUserForm) {
+      const invalidateReceipt = () => {
+        if (homeState.adminUserReceipt) {
+          clearAdminUserReceipt();
+          homeState.adminUserMessage = "";
+        }
+        homeState.adminUserError = "";
+        setRoleFieldsVisible();
+        const message = document.getElementById("homeAdminUserMessage");
+        if (message) { message.textContent = homeState.adminUserMessage; message.classList.remove("warn"); }
+      };
+      adminUserForm.addEventListener("input", invalidateReceipt);
+      adminUserForm.addEventListener("change", invalidateReceipt);
+      adminUserForm.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        if (homeState.adminUserBusy) return;
+        clearAdminUserReceipt();
+        const fail = (message, field) => {
+          homeState.adminUserError = message;
+          homeState.adminUserMessage = "";
+          renderAdminUserPanel();
+          field?.focus();
+        };
+        if (!isHomeAdmin()) return fail("Only Home admins can manage users.");
+        const emailField = document.getElementById("homeAdminUserEmail");
+        const passwordField = document.getElementById("homeAdminTempPassword");
+        const loginId = normalizeLoginIdentifier(emailField?.value || "");
+        const displayName = normalizeText(document.getElementById("homeAdminDisplayName")?.value || "");
+        const temporaryPassword = String(passwordField?.value || "");
+        const action = adminUserAction();
+        const creating = action === "createUser";
+        const updateRoles = creating || Boolean(updateRolesCheckbox?.checked);
+        const roles = updateRoles ? adminRolePayload() : {};
+        if (!/^[^\s@]+@(nmu\.edu|local\.wnmu)$/i.test(loginId)) return fail("Enter a valid NMU email or internal username.", emailField);
+        if (temporaryPassword.length < 8) return fail("Temporary password must contain at least 8 characters.", passwordField);
+        if (temporaryPassword !== temporaryPassword.trim()) return fail("Remove leading or trailing spaces from the temporary password.", passwordField);
+        if (creating && !roles.home) return fail("Choose at least Viewer access for Home before creating the account.", document.getElementById("homeAdminRoleHome"));
+        if (!creating && !window.confirm("Reset the password for " + loginId + "?" + (updateRoles ? " The selected module permissions will also be applied." : " Existing permissions will remain unchanged."))) {
+          renderAdminUserPanel();
+          return;
+        }
+        homeState.adminUserBusy = true;
+        homeState.adminUserError = "";
+        homeState.adminUserMessage = creating ? "Creating and verifying account…" : "Resetting and verifying password…";
+        renderAdminUserPanel();
+        try {
+          const client = await ensureHomeAuthClient();
+          const { data, error } = await client.functions.invoke("wnmu-admin-user", {
+            body: { action, email: loginId, displayName, temporaryPassword, updateRoles, roles }
+          });
+          if (error) throw error;
+          if (!data?.ok || !data?.verified || normalizeLoginIdentifier(data.email) !== loginId || !data.userId || data.authAction !== (creating ? "created" : "reset")) {
+            throw new Error("No verified confirmation was returned. Refresh the user list before retrying.");
+          }
+          await refreshAdminUsersTable();
+          const confirmed = homeState.adminUsers.find(user => normalizeLoginIdentifier(user.email) === loginId && user.hasAuthUser && user.emailConfirmed);
+          if (!confirmed || (creating && !confirmed.roles?.home)) {
+            throw new Error("The server accepted the request, but the refreshed user list could not confirm the login and required access. Refresh before retrying.");
+          }
+          if (!isHomeAdmin() || !homeState.adminUserPanelOpen) return;
+          homeState.adminUserReceipt = { email: loginId, password: temporaryPassword };
+          homeState.adminUserMessage = loginId + (creating ? " — account created and verified." : " — password reset and login verified.") + " Copy the verified password and give it to the user.";
+        } catch (error) {
+          homeState.adminUserError = (await friendlyFunctionError(error)) + " Check the user list before retrying; do not send the password yet.";
+          homeState.adminUserMessage = "";
+          await refreshAdminUsersTable();
+        } finally {
+          homeState.adminUserBusy = false;
+          renderAdminUserPanel();
+        }
+      });
+    }
 
     if (updateForm) updateForm.addEventListener("submit", async (event) => {
       event.preventDefault();

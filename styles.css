@@ -1002,3 +1002,12 @@ h1{margin:0;font-size:clamp(2rem,4vw,3.8rem);line-height:.95;letter-spacing:-.06
 @media(max-width:1199px){.work-shortcuts-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:980px){.work-shortcuts-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:560px){.work-shortcuts-panel{padding:12px}.work-shortcuts-grid{grid-template-columns:1fr}}
+
+/* User onboarding: explicit action, readable status, and login dates. */
+.admin-user-mode{display:flex;align-items:center;gap:10px;color:#425466;font-size:.8rem;font-weight:800;flex-wrap:wrap}
+.admin-user-mode select{border:1px solid var(--border);border-radius:9px;padding:8px 10px;background:#fff;color:var(--text);font:inherit;min-width:200px}
+.admin-user-check.hidden{display:none}
+.admin-user-message:not(:empty){margin-top:0;border:1px solid #c8dce5;background:#f3f8fa;border-radius:10px;padding:10px 12px}
+.admin-user-message.warn:not(:empty){border-color:#e8c3a8;background:#fff6ef;color:#9a3412}
+.admin-user-date{white-space:nowrap;font-size:.78rem}
+.admin-user-form button:disabled,.admin-user-head button:disabled{opacity:.5;cursor:not-allowed}

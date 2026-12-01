@@ -6,7 +6,7 @@ type RoleMap = Record<string, Role | "" | null | undefined>;
 
 const ROLE_TABLE_NAME = "wnmu_app_user_roles";
 const VALID_ROLES = new Set<Role>(["viewer", "editor", "admin"]);
-const VALID_APP_KEYS = new Set(["home", "programming_library", "pledge_library", "monthly_schedules", "monthly_sales", "wnmufm_analytics"]);
+const VALID_APP_KEYS = new Set(["home", "programming_library", "pledge_library", "monthly_schedules", "monthly_sales", "wnmufm_analytics", "urgent_alerts"]);
 const DEFAULT_ALLOWED_ORIGINS = "https://tpoirier1969.github.io,http://localhost:3000,http://127.0.0.1:5500";
 
 function env(name: string): string {
@@ -74,7 +74,7 @@ async function assertHomeAdmin(serviceClient: ReturnType<typeof createClient>, c
   const { data, error } = await serviceClient
     .from(ROLE_TABLE_NAME)
     .select("role,is_active")
-    .ilike("email", callerEmail)
+    .eq("email", callerEmail)
     .eq("app_key", "home")
     .eq("role", "admin")
     .eq("is_active", true)
@@ -116,6 +116,11 @@ async function createOrResetUser(serviceClient: ReturnType<typeof createClient>,
 
   const metadata = displayName ? { display_name: displayName } : undefined;
   const existingUser = await findUserByEmail(serviceClient, email);
+  const mode = String(payload.action || "");
+  if (mode === "createUser" && existingUser) throw new Error("This login already exists. Choose Reset password instead.");
+  if (mode === "resetUserPassword" && !existingUser) throw new Error("No login exists for this address. Choose Create account instead.");
+  if (mode === "createUser" && (!updateRoles || !normalizeRole(roles.home))) throw new Error("Select at least Viewer access for Home before creating this account.");
+  if (mode !== "createOrResetUser" && temporaryPassword !== temporaryPassword.trim()) throw new Error("Remove leading or trailing spaces from the temporary password.");
   let authAction: "created" | "reset";
   let userId: string;
 
@@ -164,14 +169,18 @@ async function createOrResetUser(serviceClient: ReturnType<typeof createClient>,
       const { error } = await serviceClient
         .from(ROLE_TABLE_NAME)
         .update({ is_active: false, display_name: displayName || null })
-        .ilike("email", email)
+        .eq("email", email)
         .eq("app_key", appKey);
       if (error) throw error;
       rolesUpdated = true;
     }
   }
 
-  return { email, userId, authAction, rolesUpdated };
+  const { data: verified, error: verificationError } = await serviceClient.auth.admin.getUserById(userId);
+  if (verificationError || !verified?.user || normalizeEmail(verified.user.email) !== email || !verified.user.email_confirmed_at) {
+    throw new Error("The account operation may have completed, but login verification failed. Refresh the user list before retrying.");
+  }
+  return { email, userId, authAction, rolesUpdated, verified: true };
 }
 
 async function listUsersAndRoles(serviceClient: ReturnType<typeof createClient>) {
@@ -256,7 +265,25 @@ serve(async (req) => {
       const result = await listUsersAndRoles(serviceClient);
       return jsonResponse({ ok: true, ...result }, 200, headers);
     }
-    if (action === "createOrResetUser") {
+    if (action === "setUrgentAlertsPermission") {
+      const email = normalizeEmail(payload.email);
+      assertAllowedLogin(email);
+      if (typeof payload.enabled !== "boolean") throw new Error("Permission must be enabled or disabled.");
+      const existing = await findUserByEmail(serviceClient, email);
+      const { data: known, error: knownError } = await serviceClient.from(ROLE_TABLE_NAME).select("display_name").eq("email", email).limit(1);
+      if (knownError) throw knownError;
+      if (!existing && !known?.length) throw new Error("Unknown WNMU user.");
+      if (payload.enabled) {
+        const displayName = normalizeDisplayName(known?.[0]?.display_name || existing?.user_metadata?.display_name || email);
+        const { error } = await serviceClient.from(ROLE_TABLE_NAME).upsert({email,app_key:"urgent_alerts",role:"editor",display_name:displayName,is_active:true},{onConflict:"email,app_key"});
+        if (error) throw error;
+      } else {
+        const { error } = await serviceClient.from(ROLE_TABLE_NAME).update({is_active:false}).eq("email",email).eq("app_key","urgent_alerts");
+        if (error) throw error;
+      }
+      return jsonResponse({ok:true,email,enabled:payload.enabled},200,headers);
+    }
+    if (["createUser", "resetUserPassword", "createOrResetUser"].includes(action)) {
       const result = await createOrResetUser(serviceClient, payload);
       return jsonResponse({ ok: true, ...result }, 200, headers);
     }
